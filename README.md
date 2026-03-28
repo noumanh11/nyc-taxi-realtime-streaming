@@ -86,81 +86,78 @@ Infrastructure:
 The system follows a **pipeline architecture** with clear data flow stages:
 
 ```mermaid
-%%{init: {"theme": "dark"}}%%
-graph LR
-    %% Data Source
-    subgraph DS["🌐 DATA SOURCE"]
-        TLC[TLC HTTPS API]
-        DL[Download Script]
-    end
+%%{init: {"theme": "dark", "themeVariables": {"primaryColor": "#1e3a5f", "primaryTextColor": "#c9d1d9", "primaryBorderColor": "#388bfd", "lineColor": "#388bfd", "secondaryColor": "#0d1117", "tertiaryColor": "#161b22", "background": "#0d1117", "mainBkg": "#161b22", "clusterBkg": "#1c2128", "clusterBorder": "#30363d", "fontSize": "13px", "nodeBorder": "#388bfd", "edgeLabelBackground": "#161b22", "titleColor": "#c9d1d9"}}}%%
 
-    %% Producer
-    subgraph PROD["🖥️ PRODUCER STAGE"]
-        PR[Parquet Reader]
-        DV[Validator]
-        JS[Serializer]
-        KP[Kafka Producer]
-    end
+graph TD
 
-    %% Kafka
-    subgraph KAFKA["☁️ KAFKA CLUSTER"]
-        ZK[ZooKeeper :2181]
-        KB[Broker :9092]
-    end
+  subgraph DS["  DATA SOURCE"]
+    TLC["TLC HTTPS API\nNYC Open Data"]
+    DL["Download script\ndownload_taxi_data.py"]
+    PQ["Parquet files\ndataset / 2020-2026"]
+  end
 
-    %% Topics
-    subgraph TOPICS["💾 TOPICS"]
-        P0[Partition 0]
-        P1[Partition 1]
-        P2[Partition 2]
-        P3[Partition 3]
-    end
+  subgraph PROD["  PRODUCER STAGE — producer.py"]
+    PR["Parquet reader\nRow-by-row read"]
+    DV["Validator\nSchema check"]
+    JS["Serializer\nJSON encode"]
+    KP["Kafka producer\nKafkaProducer client"]
+  end
 
-    %% Consumer
-    subgraph CONS["🖥️ CONSUMER STAGE"]
-        KC[Kafka Consumer]
-        MP[Processor]
+  subgraph KAFKA["  KAFKA CLUSTER — docker-compose.yml"]
+    ZK["ZooKeeper\nCoordination :2181"]
+    KB["Kafka broker\nBootstrap :9092"]
+    subgraph TOPICS["  PARTITIONS"]
+      P0["Partition 0"]
+      P1["Partition 1"]
+      P2["Partition 2"]
+      P3["Partition 3"]
     end
+  end
 
-    %% Analytics
-    subgraph ANA["📊 ANALYTICS"]
-        M1[Revenue/Min]
-        M2[Top Zones]
-        M3[Demand/Min]
-        M4[Avg Fare]
-        M5[Top Routes]
-        M6[Duration]
-        M7[Airport %]
-        M8[Congestion]
-    end
+  subgraph CONS["  CONSUMER STAGE — consumer.py"]
+    KC["Kafka consumer\nKafkaConsumer client"]
+    MP["Processor\nDeserialize + enrich"]
+    AE["Analytics engine\n8 rolling metrics"]
+  end
 
-    %% Output
-    subgraph OUT["🖥️ DASHBOARDS"]
-        RU[Terminal UI]
-        FS[Flask API :5050]
-        WD[Web Dashboard]
-    end
+  subgraph ANA["  ANALYTICS METRICS"]
+    M1["Revenue / min\nRolling window"]
+    M2["Top pickup zones\nZone ranking"]
+    M3["Demand / min\nTrip count rate"]
+    M4["Avg fare amount\nMean fare per trip"]
+    M5["Top routes\nPickup to dropoff"]
+    M6["Trip duration\nAvg minutes"]
+    M7["Airport %\nJFK / LGA / EWR"]
+    M8["Congestion surcharge\nPct of trips"]
+  end
 
-    %% Logs
-    subgraph LOG["📝 LOGS"]
-        LP[Producer Log]
-        LC[Consumer Log]
-        LA[Analytics Log]
-    end
+  subgraph OUT["  DASHBOARDS"]
+    RU["Terminal UI\nRich live dashboard"]
+    FS["Flask API\nREST endpoints :5050"]
+    WD["Web dashboard\ntemplates/index.html"]
+  end
 
-    TLC --> DL --> PR --> DV --> JS --> KP
-    KP --> KB
-    KB --> ZK
-    KB --> P0 & P1 & P2 & P3
-    P0 & P1 & P2 & P3 --> KC
-    KC --> MP
-    MP --> M1 & M2 & M3 & M4 & M5 & M6 & M7 & M8
-    M1 & M2 & M3 --> RU
-    M4 & M5 & M8 --> FS
-    FS --> WD
-    KP -.-> LP
-    MP -.-> LC
-    M1 -.-> LA
+  subgraph LOG["  MONITORING LOGS"]
+    LP["producer.log"]
+    LC["consumer.log"]
+    LA["analytics_output.log"]
+  end
+
+  TLC --> DL --> PQ --> PR
+  PR --> DV --> JS --> KP
+  KP --> KB
+  KB <-.->|"Coordinate"| ZK
+  KB --> P0 & P1 & P2 & P3
+  P0 & P1 & P2 & P3 --> KC
+  KC --> MP --> AE
+  AE --> M1 & M2 & M3 & M4
+  AE --> M5 & M6 & M7 & M8
+  M1 & M2 & M3 --> RU
+  M4 & M5 & M8 --> FS
+  FS --> WD
+  KP -.->|"log"| LP
+  MP -.->|"log"| LC
+  AE -.->|"log"| LA
 ```
 
 ### Architecture Components

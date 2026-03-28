@@ -31,16 +31,16 @@ Conceptually:
   Parquet files (dataset/)
            │
            ▼
-    ┌──────────────┐     ┌─────────────────────────┐     ┌─────────────────────┐
-    │   Producer   │────▶│  Kafka (taxi_trips)     │────▶│  Consumer process     │
-    │ producer.py  │     │  4 partitions, 24h ret. │     │  analytics + UIs    │
-    └──────────────┘     └─────────────────────────┘     └──────────┬────────────┘
+    ┌──────────────┐     ┌─────────────────────-──┐     ┌───────────────────┐
+    │   Producer   │───▶│  Kafka (taxi_trips)    │───▶│  Consumer process  │
+    │ producer.py  │     │  4 partitions, 24h ret.│    │  analytics + UIs   │
+    └──────────────┘     └────────────────────────┘    └──────────┬─────────┘
                                                                     │
-                                         ┌──────────────────────────┴──────────────────────────┐
+                                         ┌──────────────────────────┴─────────────────────────┐
                                          ▼                                                    ▼
-                              Rich terminal dashboard (`Live`)                    Flask `/` + `/api/stats`
+                              Rich terminal dashboard (`Live`)                      Flask `/` + `/api/stats`
                                          │                                                    │
-                                         └──────────────────────┬───────────────────────────┘
+                                         └──────────────────────┬──────────────────────────--─┘
                                                                 ▼
                                                     Shared in-memory `TaxiState`
 ```
