@@ -1,0 +1,99 @@
+%%{init: {
+  "theme": "dark",
+  "themeVariables": {
+    "primaryColor": "#0d1117",
+    "primaryTextColor": "#c9d1d9",
+    "primaryBorderColor": "#30363d",
+    "lineColor": "#58a6ff",
+    "secondaryColor": "#161b22",
+    "tertiaryColor": "#21262d",
+    "background": "#0d1117",
+    "mainBkg": "#161b22",
+    "nodeBorder": "#30363d",
+    "clusterBkg": "#161b22",
+    "clusterBorder": "#30363d",
+    "titleColor": "#58a6ff",
+    "edgeLabelBackground": "#161b22",
+    "fontSize": "13px"
+  }
+}}%%
+
+flowchart TD
+
+    subgraph SRC["  DATA SOURCE  "]
+        A1["🌐 NYC TLC Open Data"]
+        A2["📥 download_taxi_data.py"]
+        A3["📂 dataset/ · Parquet Files · 5–6 GB"]
+        A1 -->|HTTP Stream| A2
+        A2 -->|Organized by Year| A3
+    end
+
+    subgraph PROD["  PRODUCER  ·  producer.py  "]
+        B1["📖 Parquet Reader · chunk = 1000 rows"]
+        B2["🧹 Data Cleaner · Drop nulls · Validate"]
+        B3["📦 JSON Serializer · Add ingestion_ts"]
+        B4["🚀 KafkaProducer · batch=16KB · lz4"]
+        B1 --> B2 --> B3 --> B4
+    end
+
+    subgraph KAFKA["  APACHE KAFKA CLUSTER  "]
+        direction TB
+        ZK["🐘 ZooKeeper :2181 · Cluster Coordination"]
+        subgraph BROKER["  Broker :9092  "]
+            subgraph TOPIC["  Topic: taxi_trips  ·  4 Partitions  ·  Retention 24h  "]
+                P0["P-0 · Zone 001–064"]
+                P1["P-1 · Zone 065–128"]
+                P2["P-2 · Zone 129–192"]
+                P3["P-3 · Zone 193–265"]
+            end
+        end
+        ZK <-->|Heartbeat| BROKER
+    end
+
+    subgraph CONS["  CONSUMER  ·  consumer.py  "]
+        C1["🔄 KafkaConsumer · group = taxi_analytics_group"]
+        C2["📨 poll() Loop · Deserialize · 500 msg batch"]
+
+        subgraph ENGINE["  Analytics Engine  "]
+            direction LR
+            AN1["💰 A1 · Revenue/Min"]
+            AN2["📍 A2 · Top 10 Pickups"]
+            AN3["🚦 A3 · Demand/Min"]
+            AN4["🕐 A4 · Avg Fare/Hour"]
+            AN5["✈️ A5 · Airport Share"]
+            AN6["🚗 A6 · Congestion"]
+            AN7["🛣️ A7 · Top Routes"]
+            AN8["⏱️ A8 · Trip Duration"]
+        end
+
+        C1 --> C2 --> ENGINE
+    end
+
+    subgraph OUT["  OUTPUT  "]
+        O1["🖥️ Terminal Dashboard · Rich Live 1 Hz"]
+        O2["📄 analytics_output.log · append mode"]
+        O3["📸 Screenshots · Assignment Submission"]
+    end
+
+    A3 -->|Read Files| B1
+    B4 -->|Produce · key=PULocationID| TOPIC
+    TOPIC -->|Consume · auto-commit offsets| C2
+    ENGINE --> O1
+    ENGINE --> O2
+    O1 --> O3
+
+    classDef srcNode   fill:#0f2744,stroke:#1f6feb,stroke-width:1.5px,color:#cae8ff
+    classDef prodNode  fill:#1e1428,stroke:#8b5cf6,stroke-width:1.5px,color:#ddd6fe
+    classDef kafkaNode fill:#1f2009,stroke:#d29922,stroke-width:1.5px,color:#f0e68c
+    classDef partition fill:#2a1f00,stroke:#d29922,stroke-width:1px,color:#fde68a
+    classDef consNode  fill:#0f2a1a,stroke:#3fb950,stroke-width:1.5px,color:#aff5b4
+    classDef analytic  fill:#0d2217,stroke:#2ea043,stroke-width:1px,color:#56d364
+    classDef outNode   fill:#2a0f2e,stroke:#bc8cff,stroke-width:1.5px,color:#e2c5ff
+
+    class A1,A2,A3 srcNode
+    class B1,B2,B3,B4 prodNode
+    class ZK kafkaNode
+    class P0,P1,P2,P3 partition
+    class C1,C2 consNode
+    class AN1,AN2,AN3,AN4,AN5,AN6,AN7,AN8 analytic
+    class O1,O2,O3 outNode

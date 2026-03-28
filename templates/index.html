@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NYC Taxi | Real-Time Command Center</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        /* ── THEME TOKENS ── */
+        :root[data-theme="dark"] {
+            --bg: #030712;
+            --surface: rgba(17, 24, 39, 0.80);
+            --surface-solid: #111827;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(255, 255, 255, 0.18);
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --grid-line: rgba(255, 255, 255, 0.05);
+            --glass: rgba(255, 255, 255, 0.03);
+            --toggle-bg: rgba(255, 255, 255, 0.07);
+            --toggle-icon: '☀️';
+            --shadow: rgba(0, 0, 0, 0.5);
+            --tooltip-bg: rgba(17, 24, 39, 0.97);
+            --tooltip-border: rgba(255, 255, 255, 0.12);
+            --crosshair: rgba(255, 255, 255, 0.18);
+            --bg-grad1: rgba(56, 189, 248, .04);
+            --bg-grad2: rgba(168, 85, 247, .04);
+            --grid-dot: rgba(255, 255, 255, .015);
+        }
+
+        :root[data-theme="light"] {
+            --bg: #f0f4f8;
+            --surface: rgba(255, 255, 255, 0.92);
+            --surface-solid: #ffffff;
+            --border: rgba(0, 0, 0, 0.10);
+            --border-hover: rgba(0, 0, 0, 0.22);
+            --text: #0f172a;
+            --muted: #64748b;
+            --grid-line: rgba(0, 0, 0, 0.06);
+            --glass: rgba(0, 0, 0, 0.02);
+            --toggle-bg: rgba(0, 0, 0, 0.07);
+            --toggle-icon: '🌙';
+            --shadow: rgba(0, 0, 0, 0.12);
+            --tooltip-bg: rgba(255, 255, 255, 0.98);
+            --tooltip-border: rgba(0, 0, 0, 0.12);
+            --crosshair: rgba(0, 0, 0, 0.15);
+            --bg-grad1: rgba(56, 189, 248, .08);
+            --bg-grad2: rgba(168, 85, 247, .06);
+            --grid-dot: rgba(0, 0, 0, 0.04);
+        }
+
+        /* ── ACCENTS (unchanged in both themes) ── */
+        :root {
+            --accent-blue: #38bdf8;
+            --accent-teal: #2dd4bf;
+            --accent-purple: #a855f7;
+            --accent-amber: #fbbf24;
+            --accent-rose: #f43f5e;
+            --accent-emerald: #10b981;
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            100% {
+                opacity: 1;
+                box-shadow: 0 0 0 0 rgba(45, 212, 191, .4);
+            }
+
+            50% {
+                opacity: .7;
+                box-shadow: 0 0 0 5px rgba(45, 212, 191, 0);
+            }
+        }
+
+        @keyframes slide-in {
+            from {
+                opacity: 0;
+                transform: translateX(-8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes theme-pop {
+            0% {
+                transform: scale(1);
+            }
+
+            40% {
+                transform: scale(1.18) rotate(8deg);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, system-ui, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background .35s, color .25s;
+            background-image:
+                radial-gradient(ellipse at 20% 20%, var(--bg-grad1) 0%, transparent 55%),
+                radial-gradient(ellipse at 80% 80%, var(--bg-grad2) 0%, transparent 55%),
+                linear-gradient(var(--grid-dot) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-dot) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+        }
+
+        /* ── HEADER ── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: .9rem 2rem;
+            background: var(--surface);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            transition: background .35s, border-color .25s;
+        }
+
+        .hdr-left h1 {
+            font-size: 1.2rem;
+            font-weight: 800;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-teal));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -.02em;
+        }
+
+        .hdr-left p {
+            font-size: .62rem;
+            color: var(--muted);
+            font-weight: 600;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+
+        .hdr-right {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+        }
+
+        /* ── THEME TOGGLE ── */
+        .theme-toggle {
+            background: var(--toggle-bg);
+            border: 1px solid var(--border);
+            border-radius: 9999px;
+            width: 2.4rem;
+            height: 2.4rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: background .25s, border-color .25s, transform .15s;
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .theme-toggle:hover {
+            border-color: var(--border-hover);
+            transform: scale(1.08);
+        }
+
+        .theme-toggle.animate {
+            animation: theme-pop .35s ease-out;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: .45rem;
+            background: rgba(45, 212, 191, .08);
+            padding: .3rem .7rem;
+            border-radius: 9999px;
+            border: 1px solid rgba(45, 212, 191, .2);
+            font-size: .7rem;
+            font-weight: 700;
+            color: var(--accent-teal);
+            letter-spacing: .05em;
+        }
+
+        .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent-teal);
+            animation: pulse-dot 1.6s ease-in-out infinite;
+        }
+
+        .clock {
+            text-align: right;
+        }
+
+        .clock .time {
+            font-size: 1.05rem;
+            font-weight: 800;
+            font-family: 'Courier New', monospace;
+        }
+
+        .clock .date {
+            font-size: .6rem;
+            color: var(--muted);
+            font-weight: 600;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            margin-top: 1px;
+        }
+
+        /* ── KPI STRIP ── */
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.25rem;
+            padding: 1.25rem 2rem;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: .875rem;
+            padding: 1.25rem 1.5rem;
+            position: relative;
+            overflow: hidden;
+            transition: transform .2s, border-color .2s, background .35s;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: var(--accent, var(--accent-blue));
+            border-radius: .875rem .875rem 0 0;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--border-hover);
+        }
+
+        .kpi-card .lbl {
+            font-size: .68rem;
+            color: var(--muted);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+        }
+
+        .kpi-card .val {
+            font-size: 1.9rem;
+            font-weight: 800;
+            margin-top: .4rem;
+            line-height: 1;
+        }
+
+        .kpi-card .sub {
+            font-size: .7rem;
+            color: var(--muted);
+            margin-top: .3rem;
+            font-weight: 500;
+        }
+
+        .trend-up {
+            color: var(--accent-emerald);
+        }
+
+        .trend-down {
+            color: var(--accent-rose);
+        }
+
+        /* ── GRID ── */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 1.25rem;
+            padding: 0 2rem 1.25rem;
+        }
+
+        .card {
+            background: var(--surface);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: .875rem;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            transition: border-color .2s, background .35s;
+        }
+
+        .card:hover {
+            border-color: var(--border-hover);
+        }
+
+        .card h2 {
+            font-size: .68rem;
+            font-weight: 700;
+            color: var(--muted);
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: .1em;
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+        }
+
+        .card h2 svg {
+            opacity: .75;
+            flex-shrink: 0;
+        }
+
+        .col-3 {
+            grid-column: span 3;
+        }
+
+        .col-4 {
+            grid-column: span 4;
+        }
+
+        .col-6 {
+            grid-column: span 6;
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+
+        .chart-wrap.tall {
+            height: 290px;
+        }
+
+        .chart-wrap.donut {
+            height: 190px;
+            max-width: 190px;
+            margin: .5rem auto 0;
+        }
+
+        /* ── INTERACTIVE CHART OVERLAY ── */
+        .chart-interactive-wrap {
+            position: relative;
+            cursor: crosshair;
+        }
+
+        /* Custom tooltip */
+        .chart-tooltip {
+            position: absolute;
+            background: var(--tooltip-bg);
+            border: 1px solid var(--tooltip-border);
+            border-radius: .65rem;
+            padding: .65rem .9rem;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity .15s, transform .15s;
+            z-index: 50;
+            min-width: 140px;
+            box-shadow: 0 8px 32px var(--shadow);
+            backdrop-filter: blur(16px);
+        }
+
+        .chart-tooltip.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .chart-tooltip .tt-label {
+            font-size: .65rem;
+            color: var(--muted);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .07em;
+            margin-bottom: .35rem;
+        }
+
+        .chart-tooltip .tt-val {
+            font-size: 1.1rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .chart-tooltip .tt-meta {
+            font-size: .65rem;
+            color: var(--muted);
+            margin-top: .2rem;
+        }
+
+        .chart-tooltip .tt-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: .3rem;
+            flex-shrink: 0;
+        }
+
+        .chart-tooltip .tt-row {
+            display: flex;
+            align-items: center;
+            gap: .3rem;
+            margin-top: .25rem;
+        }
+
+        /* Zoom/Pan info badge */
+        .chart-hint {
+            position: absolute;
+            bottom: .4rem;
+            right: .4rem;
+            font-size: .58rem;
+            color: var(--muted);
+            font-weight: 600;
+            letter-spacing: .05em;
+            opacity: .6;
+            pointer-events: none;
+            text-transform: uppercase;
+        }
+
+        /* Hover highlight bar overlay for line charts */
+        .crosshair-overlay {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            background: var(--crosshair);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity .1s;
+        }
+
+        /* ── LIVE FEED ── */
+        .feed {
+            flex: 1;
+            overflow-y: auto;
+            max-height: 260px;
+        }
+
+        .feed-item {
+            padding: .6rem .25rem;
+            border-bottom: 1px solid var(--border);
+            font-size: .8rem;
+            display: flex;
+            align-items: center;
+            gap: .6rem;
+            animation: slide-in .25s ease-out;
+            transition: border-color .25s;
+        }
+
+        .feed-item:last-child {
+            border-bottom: none;
+        }
+
+        .ev-ts {
+            font-family: monospace;
+            color: var(--muted);
+            font-size: .68rem;
+            flex-shrink: 0;
+        }
+
+        .ev-badge {
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: .65rem;
+            font-weight: 700;
+            background: var(--glass);
+            flex-shrink: 0;
+        }
+
+        .ev-fare {
+            color: var(--accent-emerald);
+            font-weight: 700;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
+
+        /* ── TABLES ── */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead tr {
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            text-align: left;
+            font-size: .65rem;
+            color: var(--muted);
+            padding: .5rem .6rem;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+
+        td {
+            padding: .55rem .6rem;
+            font-size: .8rem;
+            border-bottom: 1px solid rgba(128, 128, 128, .07);
+            transition: background .15s;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background: var(--glass);
+        }
+
+        .tbl-wrap {
+            flex: 1;
+            overflow-y: auto;
+            max-height: 230px;
+        }
+
+        .zpill {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: rgba(56, 189, 248, .1);
+            color: var(--accent-blue);
+            font-weight: 600;
+            font-size: .7rem;
+        }
+
+        .rnum {
+            color: var(--muted);
+            font-size: .7rem;
+        }
+
+        /* ── DONUT EXTRAS ── */
+        .donut-legend {
+            display: flex;
+            justify-content: center;
+            gap: 1.25rem;
+            margin-top: .75rem;
+            font-size: .72rem;
+            font-weight: 600;
+        }
+
+        .donut-legend span {
+            display: flex;
+            align-items: center;
+            gap: .35rem;
+        }
+
+        .dsq {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            flex-shrink: 0;
+        }
+
+        .donut-stat {
+            text-align: center;
+            margin-top: .4rem;
+            font-size: .7rem;
+            color: var(--muted);
+        }
+
+        .donut-stat strong {
+            color: var(--accent-amber);
+            font-size: 1.1rem;
+            display: block;
+        }
+
+        /* ── SCROLLBAR ── */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(128, 128, 128, .2);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(128, 128, 128, .35);
+        }
+
+        /* ── FOOTER ── */
+        footer {
+            padding: .9rem 2rem;
+            background: var(--surface);
+            backdrop-filter: blur(20px);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            transition: background .35s, border-color .25s;
+        }
+
+        .ft-left {
+            font-size: .68rem;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .ft-left strong {
+            color: var(--text);
+        }
+
+        .ft-center {
+            font-size: .62rem;
+            color: var(--muted);
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .gh-btn {
+            display: flex;
+            align-items: center;
+            gap: .55rem;
+            text-decoration: none;
+            color: var(--text);
+            padding: .45rem 1rem;
+            border-radius: 9999px;
+            border: 1px solid var(--border);
+            background: var(--glass);
+            transition: border-color .2s, background .2s, transform .15s;
+            white-space: nowrap;
+        }
+
+        .gh-btn:hover {
+            border-color: var(--border-hover);
+            background: rgba(128, 128, 128, .08);
+            transform: translateY(-1px);
+        }
+
+        .gh-btn svg {
+            flex-shrink: 0;
+            fill: var(--text);
+        }
+
+        .gh-name {
+            font-size: .75rem;
+            font-weight: 700;
+        }
+
+        .gh-url {
+            font-size: .6rem;
+            color: var(--muted);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- HEADER -->
+    <header>
+        <div class="hdr-left">
+            <h1>NYC TAXI COMMAND CENTER</h1>
+            <p>Real-Time Kafka Streaming Analytics &nbsp;·&nbsp; CS4109</p>
+        </div>
+        <div class="hdr-right">
+            <button class="theme-toggle" id="theme-btn" title="Toggle light / dark"
+                aria-label="Toggle theme">🌙</button>
+            <div class="status-badge"><span class="dot"></span>SYSTEM LIVE</div>
+            <div class="clock">
+                <div class="time" id="hdr-time">00:00:00</div>
+                <div class="date" id="hdr-date"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- KPI STRIP -->
+    <div class="kpi-strip">
+        <div class="kpi-card" style="--accent:var(--accent-blue)">
+            <div class="lbl">Messages Processed</div>
+            <div class="val" id="kpi-msgs" style="color:var(--accent-blue)">0</div>
+            <div class="sub trend-up" id="trend-tput">0 msg/s</div>
+        </div>
+        <div class="kpi-card" style="--accent:var(--accent-emerald)">
+            <div class="lbl">Net Revenue</div>
+            <div class="val" id="kpi-rev" style="color:var(--accent-emerald)">$0.00</div>
+            <div class="sub">Cumulative Total</div>
+        </div>
+        <div class="kpi-card" style="--accent:var(--accent-amber)">
+            <div class="lbl">Airport Revenue Share</div>
+            <div class="val" id="kpi-airport" style="color:var(--accent-amber)">0.0%</div>
+            <div class="sub">JFK &nbsp;·&nbsp; LGA &nbsp;·&nbsp; EWR</div>
+        </div>
+        <div class="kpi-card" style="--accent:var(--accent-purple)">
+            <div class="lbl">Peak Demand Hour</div>
+            <div class="val" id="kpi-peak" style="color:var(--accent-purple)">—</div>
+            <div class="sub">Busiest hour of day</div>
+        </div>
+    </div>
+
+    <!-- GRID -->
+    <div class="grid">
+
+        <!-- ROW 1 — Revenue (6) | Demand (6) -->
+        <div class="card col-6">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)"
+                    stroke-width="2.5">
+                    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                    <polyline points="16 7 22 7 22 13" />
+                </svg>
+                Revenue Velocity · Per Minute
+            </h2>
+            <div class="chart-wrap chart-interactive-wrap" id="wrap-revenue">
+                <canvas id="c-revenue"></canvas>
+                <div class="crosshair-overlay" id="xhair-revenue"></div>
+                <div class="chart-tooltip" id="tt-revenue">
+                    <div class="tt-label">Revenue</div>
+                    <div class="tt-row"><span class="tt-dot" style="background:var(--accent-emerald)"></span><span
+                            class="tt-val" id="tt-rev-val">—</span></div>
+                    <div class="tt-meta" id="tt-rev-time">—</div>
+                </div>
+                <div class="chart-hint">hover to inspect</div>
+            </div>
+        </div>
+
+        <div class="card col-6">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-teal)"
+                    stroke-width="2.5">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                </svg>
+                Trip Demand · Per Minute
+            </h2>
+            <div class="chart-wrap chart-interactive-wrap" id="wrap-demand">
+                <canvas id="c-demand"></canvas>
+                <div class="crosshair-overlay" id="xhair-demand"></div>
+                <div class="chart-tooltip" id="tt-demand">
+                    <div class="tt-label">Trips</div>
+                    <div class="tt-row"><span class="tt-dot" style="background:var(--accent-teal)"></span><span
+                            class="tt-val" id="tt-dem-val">—</span></div>
+                    <div class="tt-meta" id="tt-dem-time">—</div>
+                </div>
+                <div class="chart-hint">hover to inspect</div>
+            </div>
+        </div>
+
+        <!-- ROW 2 — Top Pickups (4) | Congestion (4) | Avg Fare/Hour (4) -->
+        <div class="card col-4">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue)"
+                    stroke-width="2.5">
+                    <circle cx="12" cy="10" r="3" />
+                    <path d="M12 2a8 8 0 00-8 8c0 5.25 8 13 8 13s8-7.75 8-13a8 8 0 00-8-8z" />
+                </svg>
+                Top 10 Pickup Zones
+            </h2>
+            <div class="chart-wrap tall"><canvas id="c-pickup"></canvas></div>
+        </div>
+        <div class="card col-4">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-rose)"
+                    stroke-width="2.5">
+                    <rect x="2" y="3" width="20" height="14" rx="2" />
+                    <path d="M8 21h8M12 17v4" />
+                </svg>
+                Hourly Congestion
+            </h2>
+            <div class="chart-wrap tall"><canvas id="c-congestion"></canvas></div>
+        </div>
+        <div class="card col-4">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)"
+                    stroke-width="2.5">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 100 7h5a3.5 3.5 0 110 7H6" />
+                </svg>
+                Avg Fare by Hour of Day
+            </h2>
+            <div class="chart-wrap tall"><canvas id="c-fare"></canvas></div>
+        </div>
+
+        <!-- ROW 3 — Routes (3) | Duration (3) | Airport Donut (3) | Live Feed (3) -->
+        <div class="card col-3">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue)"
+                    stroke-width="2.5">
+                    <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+                High-Traffic Routes
+            </h2>
+            <div class="tbl-wrap">
+                <table id="tbl-routes">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Route</th>
+                            <th style="text-align:right">Vol</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card col-3">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)"
+                    stroke-width="2.5">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M12 6v6l4 2" />
+                </svg>
+                Avg Trip Duration
+            </h2>
+            <div class="tbl-wrap">
+                <table id="tbl-duration">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Zone</th>
+                            <th style="text-align:right">Avg</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card col-3">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-amber)"
+                    stroke-width="2.5">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+                    <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+                Airport vs Non-Airport
+            </h2>
+            <div class="chart-wrap donut"><canvas id="c-airport"></canvas></div>
+            <div class="donut-legend">
+                <span><span class="dsq" style="background:var(--accent-amber)"></span>Airport</span>
+                <span><span class="dsq" style="background:var(--accent-blue)"></span>Non-Airport</span>
+            </div>
+            <div class="donut-stat">
+                <strong id="donut-pct">0.0%</strong>
+                of total revenue
+            </div>
+        </div>
+
+        <div class="card col-3">
+            <h2>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-teal)"
+                    stroke-width="2.5">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <path d="M22 6l-10 7L2 6" />
+                </svg>
+                Live Trip Feed
+            </h2>
+            <div class="feed" id="live-feed">
+                <div class="feed-item" style="color:var(--muted);justify-content:center;font-size:.75rem">Awaiting Kafka
+                    stream…</div>
+            </div>
+        </div>
+
+    </div><!-- /grid -->
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="ft-left">
+            <strong>NYC Taxi Real-Time Streaming Analytics</strong><br>
+            CS4109 · Big Data Analytics · Assignment 3
+        </div>
+        <div class="ft-center">
+            Apache Kafka &nbsp;·&nbsp; Python &nbsp;·&nbsp; Flask &nbsp;·&nbsp; Chart.js &nbsp;·&nbsp; Rich
+        </div>
+        <a class="gh-btn" href="https://github.com/noumanic" target="_blank" rel="noopener noreferrer">
+            <svg width="22" height="22" viewBox="0 0 98 96" xmlns="http://www.w3.org/2000/svg">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M48.854 0C21.839 0 0 22 0 49.217c0 21.756 13.993 40.172 33.405 46.69
+                2.427.49 3.316-1.059 3.316-2.362 0-1.141-.08-5.052-.08-9.127-13.59
+                2.934-16.42-5.867-16.42-5.867-2.184-5.704-5.42-7.17-5.42-7.17-4.448-3.015.324-3.015.324-3.015
+                4.934.326 7.523 5.052 7.523 5.052 4.367 7.496 11.404 5.378 14.235 4.074.404-3.178
+                1.699-5.378 3.074-6.6-10.839-1.141-22.243-5.378-22.243-24.283 0-5.378 1.94-9.778
+                5.014-13.2-.485-1.222-2.184-6.275.486-13.038 0 0 4.125-1.304 13.426
+                5.052a46.97 46.97 0 0112.214-1.63c4.125 0 8.33.571 12.213 1.63
+                9.302-6.356 13.427-5.052 13.427-5.052 2.67 6.763.97 11.816.485 13.038
+                3.155 3.422 5.015 7.822 5.015 13.2 0 18.905-11.404 23.06-22.324
+                24.283 1.78 1.548 3.316 4.481 3.316 9.126 0 6.6-.08 11.897-.08
+                13.526 0 1.304.89 2.853 3.316 2.364 19.412-6.52 33.405-24.935
+                33.405-46.691C97.707 22 75.788 0 48.854 0z" />
+            </svg>
+            <div>
+                <div class="gh-name">@ MNH (noumanic)</div>
+                <div class="gh-url">github.com/noumanic</div>
+            </div>
+        </a>
+    </footer>
+
+    <script>
+        // ── THEME TOGGLE ────────────────────────────────────────────
+        const root = document.documentElement;
+        const themeBtn = document.getElementById('theme-btn');
+        let isDark = true;
+
+        function applyTheme(dark) {
+            isDark = dark;
+            root.setAttribute('data-theme', dark ? 'dark' : 'light');
+            themeBtn.textContent = dark ? '🌙' : '☀️';
+            // Update Chart.js defaults to match theme
+            const textColor = dark ? '#9ca3af' : '#64748b';
+            const gridColor = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+            Chart.defaults.color = textColor;
+            Chart.defaults.borderColor = gridColor;
+            // Re-apply grid colors on all axes
+            Object.values(CH).forEach(ch => {
+                if (!ch) return;
+                ch.options.scales && Object.values(ch.options.scales).forEach(sc => {
+                    if (sc.grid) sc.grid.color = gridColor;
+                });
+                ch.update('none');
+            });
+        }
+
+        themeBtn.addEventListener('click', () => {
+            themeBtn.classList.remove('animate');
+            void themeBtn.offsetWidth; // reflow
+            themeBtn.classList.add('animate');
+            applyTheme(!isDark);
+        });
+
+        // ── PALETTE ─────────────────────────────────────────────────
+        const C = {
+            blue: '#38bdf8', teal: '#2dd4bf', purple: '#a855f7',
+            amber: '#fbbf24', rose: '#f43f5e', emerald: '#10b981',
+            grid: 'rgba(255,255,255,0.05)', text: '#9ca3af'
+        };
+        Chart.defaults.color = C.text;
+        Chart.defaults.borderColor = C.grid;
+        Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+        Chart.defaults.font.size = 11;
+
+        function mkGrad(ctx, hex, a1 = 0.25, a2 = 0) {
+            const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, ctx.chart.height || 260);
+            const t = n => Math.round(n * 255).toString(16).padStart(2, '0');
+            g.addColorStop(0, hex + t(a1));
+            g.addColorStop(1, hex + t(a2));
+            return g;
+        }
+
+        // ── CHARTS ──────────────────────────────────────────────────
+        const CH = {};
+
+        function initCharts() {
+            CH.revenue = new Chart(document.getElementById('c-revenue'), {
+                type: 'line',
+                data: {
+                    labels: [], datasets: [{
+                        data: [], borderColor: C.emerald, borderWidth: 2.5,
+                        tension: .4, fill: true, pointRadius: 0, pointHoverRadius: 5,
+                        pointHoverBackgroundColor: C.emerald,
+                        pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                        backgroundColor: ctx => mkGrad(ctx, '#10b981')
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }   // we use custom tooltip
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
+                        y: { grid: { color: C.grid }, beginAtZero: true, ticks: { callback: v => '$' + v } }
+                    },
+                    onHover: (e, els, chart) => handleLineHover(e, els, chart, 'revenue')
+                }
+            });
+
+            CH.demand = new Chart(document.getElementById('c-demand'), {
+                type: 'line',
+                data: {
+                    labels: [], datasets: [{
+                        data: [], borderColor: C.teal, borderWidth: 2.5,
+                        tension: .4, fill: true, pointRadius: 0, pointHoverRadius: 5,
+                        pointHoverBackgroundColor: C.teal,
+                        pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                        backgroundColor: ctx => mkGrad(ctx, '#2dd4bf')
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
+                        y: { grid: { color: C.grid }, beginAtZero: true }
+                    },
+                    onHover: (e, els, chart) => handleLineHover(e, els, chart, 'demand')
+                }
+            });
+
+            CH.pickup = new Chart(document.getElementById('c-pickup'), {
+                type: 'bar',
+                data: {
+                    labels: [], datasets: [{
+                        data: [], borderRadius: 4,
+                        backgroundColor: C.blue + 'bb', borderColor: C.blue, borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? 'rgba(17,24,39,.97)' : 'rgba(255,255,255,.97)',
+                            titleColor: C.blue, bodyColor: '#9ca3af',
+                            borderColor: 'rgba(56,189,248,.3)', borderWidth: 1,
+                            padding: 10, cornerRadius: 8,
+                            callbacks: { label: ctx => ' ' + fmtN(ctx.parsed.x) + ' trips' }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { color: C.grid }, beginAtZero: true },
+                        y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+
+            CH.congestion = new Chart(document.getElementById('c-congestion'), {
+                type: 'bar',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 0, borderRadius: 3 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? 'rgba(17,24,39,.97)' : 'rgba(255,255,255,.97)',
+                            titleColor: '#f3f4f6', bodyColor: '#9ca3af',
+                            borderColor: 'rgba(255,255,255,.1)', borderWidth: 1,
+                            padding: 10, cornerRadius: 8,
+                            callbacks: { label: ctx => ' ' + fmtN(ctx.parsed.y) + ' trips' }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+                        y: { grid: { color: C.grid }, beginAtZero: true }
+                    }
+                }
+            });
+
+            CH.fare = new Chart(document.getElementById('c-fare'), {
+                type: 'bar',
+                data: {
+                    labels: [], datasets: [{
+                        data: [], borderRadius: 4,
+                        backgroundColor: C.purple + 'bb', borderColor: C.purple, borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? 'rgba(17,24,39,.97)' : 'rgba(255,255,255,.97)',
+                            titleColor: C.purple, bodyColor: '#9ca3af',
+                            borderColor: 'rgba(168,85,247,.3)', borderWidth: 1,
+                            padding: 10, cornerRadius: 8,
+                            callbacks: { label: ctx => ' $' + ctx.parsed.y.toFixed(2) + ' avg fare' }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+                        y: { grid: { color: C.grid }, beginAtZero: true, ticks: { callback: v => '$' + v } }
+                    }
+                }
+            });
+
+            CH.airport = new Chart(document.getElementById('c-airport'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Airport', 'Non-Airport'],
+                    datasets: [{
+                        data: [0, 0],
+                        backgroundColor: [C.amber + 'cc', C.blue + 'cc'],
+                        borderColor: [C.amber, C.blue], borderWidth: 2, hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, cutout: '68%',
+                    animation: { duration: 500 },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? 'rgba(17,24,39,.97)' : 'rgba(255,255,255,.97)',
+                            titleColor: '#f3f4f6', bodyColor: '#9ca3af',
+                            borderColor: 'rgba(255,255,255,.1)', borderWidth: 1,
+                            padding: 10, cornerRadius: 8,
+                            callbacks: {
+                                label: ctx => {
+                                    const tot = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                    const pct = tot > 0 ? ((ctx.parsed / tot) * 100).toFixed(1) : '0.0';
+                                    return ` ${fmt$(ctx.parsed)}  (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ── CUSTOM CROSSHAIR + TOOLTIP FOR LINE CHARTS ────────────
+        function handleLineHover(e, activeEls, chart, key) {
+            const wrapId = 'wrap-' + key;
+            const xhairId = 'xhair-' + key;
+            const ttId = 'tt-' + key;
+
+            const wrap = document.getElementById(wrapId);
+            const xhair = document.getElementById(xhairId);
+            const tt = document.getElementById(ttId);
+
+            if (!wrap || !xhair || !tt) return;
+
+            if (!activeEls || activeEls.length === 0) {
+                xhair.style.opacity = '0';
+                tt.classList.remove('visible');
+                return;
+            }
+
+            const idx = activeEls[0].index;
+            const ds = chart.data.datasets[0];
+            const val = ds.data[idx];
+            const lbl = chart.data.labels[idx];
+
+            // Position crosshair
+            const meta = chart.getDatasetMeta(0);
+            const pt = meta.data[idx];
+            if (pt) {
+                const canvasRect = chart.canvas.getBoundingClientRect();
+                const wrapRect = wrap.getBoundingClientRect();
+                const relX = pt.x + (canvasRect.left - wrapRect.left);
+                xhair.style.left = relX + 'px';
+                xhair.style.opacity = '1';
+            }
+
+            // Update tooltip content
+            if (key === 'revenue') {
+                document.getElementById('tt-rev-val').textContent = fmt$(val);
+                document.getElementById('tt-rev-time').textContent = lbl || '—';
+            } else {
+                document.getElementById('tt-dem-val').textContent = fmtN(val) + ' trips';
+                document.getElementById('tt-dem-time').textContent = lbl || '—';
+            }
+
+            // Position tooltip
+            const wrapW = wrap.offsetWidth;
+            const wrapH = wrap.offsetHeight;
+            const ttW = 150;
+            const ttH = 72;
+            let left = (pt ? pt.x + (chart.canvas.getBoundingClientRect().left - wrap.getBoundingClientRect().left) : 0) + 14;
+            let top = (pt ? pt.y : wrapH / 2) - ttH / 2;
+
+            if (left + ttW > wrapW - 8) left = left - ttW - 28;
+            if (top < 8) top = 8;
+            if (top + ttH > wrapH - 8) top = wrapH - ttH - 8;
+
+            tt.style.left = left + 'px';
+            tt.style.top = top + 'px';
+            tt.classList.add('visible');
+        }
+
+        // Hide tooltips when mouse leaves the chart wraps
+        ['wrap-revenue', 'wrap-demand'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('mouseleave', () => {
+                const key = id.replace('wrap-', '');
+                document.getElementById('xhair-' + key).style.opacity = '0';
+                document.getElementById('tt-' + key).classList.remove('visible');
+            });
+        });
+
+        // ── HELPERS ─────────────────────────────────────────────────
+        const fmt$ = n => {
+            if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+            if (n >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
+            return '$' + (+n).toFixed(2);
+        };
+        const fmtN = n => {
+            if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+            if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+            return (+n).toLocaleString();
+        };
+        const heatColor = ratio => {
+            const [r, g, b] = ratio < .5
+                ? [Math.round(45 + (251 - 45) * (ratio * 2)), Math.round(212 + (191 - 212) * (ratio * 2)), Math.round(191 + (36 - 191) * (ratio * 2))]
+                : [Math.round(251 + (244 - 251) * ((ratio - .5) * 2)), Math.round(191 + (63 - 191) * ((ratio - .5) * 2)), Math.round(36 + (94 - 36) * ((ratio - .5) * 2))];
+            return `rgba(${r},${g},${b},0.85)`;
+        };
+
+        // ── CLOCK ───────────────────────────────────────────────────
+        let lastTput = null;
+        (function tick() {
+            const now = new Date();
+            document.getElementById('hdr-time').textContent = now.toLocaleTimeString();
+            document.getElementById('hdr-date').textContent = now.toLocaleDateString('en-US',
+                { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
+            setTimeout(tick, 1000);
+        })();
+
+        // ── POLL ────────────────────────────────────────────────────
+        async function sync() {
+            let d;
+            try { const r = await fetch('/api/stats'); d = await r.json(); }
+            catch (e) { return; }
+
+            // KPIs
+            document.getElementById('kpi-msgs').textContent = fmtN(d.total_messages);
+            document.getElementById('kpi-rev').textContent = fmt$(d.total_revenue);
+            const apct = d.total_revenue > 0 ? ((d.airport_revenue / d.total_revenue) * 100).toFixed(1) : '0.0';
+            document.getElementById('kpi-airport').textContent = apct + '%';
+            if (d.hour_trips) {
+                const ph = d.hour_trips.indexOf(Math.max(...d.hour_trips));
+                document.getElementById('kpi-peak').textContent = ph + ':00';
+            }
+            const tel = document.getElementById('trend-tput');
+            if (lastTput !== null) {
+                const diff = d.throughput - lastTput;
+                tel.className = 'sub ' + (diff >= 0 ? 'trend-up' : 'trend-down');
+                tel.textContent = (diff >= 0 ? '+' : '') + diff.toFixed(1) + ' msg/s · ' + fmtN(d.throughput) + ' msg/s';
+            } else { tel.textContent = fmtN(d.throughput) + ' msg/s'; }
+            lastTput = d.throughput;
+
+            // Revenue
+            if (d.minute_revenue) {
+                const keys = Object.keys(d.minute_revenue).sort().slice(-20);
+                CH.revenue.data.labels = keys.map(k => k.split(' ')[1]);
+                CH.revenue.data.datasets[0].data = keys.map(k => +d.minute_revenue[k].toFixed(2));
+                CH.revenue.update('none');
+            }
+            // Demand
+            if (d.minute_trips) {
+                const keys = Object.keys(d.minute_trips).sort().slice(-20);
+                CH.demand.data.labels = keys.map(k => k.split(' ')[1]);
+                CH.demand.data.datasets[0].data = keys.map(k => d.minute_trips[k]);
+                CH.demand.update('none');
+            }
+            // Pickups
+            if (d.top_pickups) {
+                CH.pickup.data.labels = d.top_pickups.map(p => `Zone ${p[0]}`);
+                CH.pickup.data.datasets[0].data = d.top_pickups.map(p => p[1]);
+                CH.pickup.update('none');
+            }
+            // Congestion
+            if (d.hour_trips) {
+                const mx = Math.max(...d.hour_trips, 1);
+                CH.congestion.data.labels = d.hour_trips.map((_, i) => `${i}:00`);
+                CH.congestion.data.datasets[0].data = d.hour_trips;
+                CH.congestion.data.datasets[0].backgroundColor = d.hour_trips.map(v => heatColor(v / mx));
+                CH.congestion.update('none');
+            }
+            // Avg fare
+            if (d.avg_fare_per_hour) {
+                CH.fare.data.labels = d.avg_fare_per_hour.map((_, i) => `${i}:00`);
+                CH.fare.data.datasets[0].data = d.avg_fare_per_hour;
+                CH.fare.update('none');
+            }
+            // Airport donut
+            if (d.airport_revenue != null) {
+                CH.airport.data.datasets[0].data = [d.airport_revenue, d.non_airport_revenue];
+                CH.airport.update('none');
+                document.getElementById('donut-pct').textContent = apct + '%';
+            }
+            // Live feed
+            if (d.recent_trips && d.recent_trips.length) {
+                document.getElementById('live-feed').innerHTML =
+                    d.recent_trips.slice().reverse().map(t => `
+                <div class="feed-item">
+                    <span class="ev-ts">${t.ts}</span>
+                    <span class="ev-badge" style="color:var(--accent-blue)">Z${t.pu}</span>
+                    <span style="color:var(--muted);font-size:.7rem">→</span>
+                    <span class="ev-badge" style="color:var(--accent-teal)">Z${t.do}</span>
+                    <span class="ev-fare">${fmt$(t.fare)}</span>
+                </div>`).join('');
+            }
+            // Routes table
+            if (d.top_routes) {
+                document.querySelector('#tbl-routes tbody').innerHTML =
+                    d.top_routes.map((r, i) => `<tr>
+                <td class="rnum">${i + 1}</td>
+                <td style="font-size:.75rem">
+                    <span style="color:var(--accent-blue);font-weight:700">Z${r[0]}</span>
+                    <span style="color:var(--muted);margin:0 3px">→</span>
+                    <span style="color:var(--accent-teal);font-weight:700">Z${r[1]}</span>
+                </td>
+                <td style="text-align:right;font-weight:700">${fmtN(r[2])}</td>
+            </tr>`).join('');
+            }
+            // Duration table
+            if (d.top_durations) {
+                document.querySelector('#tbl-duration tbody').innerHTML =
+                    d.top_durations.map((r, i) => `<tr>
+                <td class="rnum">${i + 1}</td>
+                <td><span class="zpill">Zone ${r[0]}</span></td>
+                <td style="text-align:right;font-weight:700;color:var(--accent-purple)">${r[1].toFixed(1)}m</td>
+            </tr>`).join('');
+            }
+        }
+
+        initCharts();
+        sync();
+        setInterval(sync, 2500);
+    </script>
+</body>
+
+</html>
