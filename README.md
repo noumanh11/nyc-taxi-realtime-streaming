@@ -21,9 +21,8 @@ A high-performance real-time analytics pipeline for NYC Yellow Taxi trip data us
 11. [Screenshots](#screenshots)
 12. [Kafka Management](#kafka-management)
 13. [Configuration Guide](#configuration-guide)
-14. [Troubleshooting](#troubleshooting)
-15. [Performance Notes](#performance-notes)
-16. [Cleanup](#cleanup)
+14. [Performance Notes](#performance-notes)
+15. [Cleanup](#cleanup)
 
 ---
 
@@ -87,111 +86,81 @@ Infrastructure:
 The system follows a **pipeline architecture** with clear data flow stages:
 
 ```mermaid
-%%{init: {
-  "theme": "dark",
-  "themeVariables": {
-    "primaryColor": "#1e3a5f",
-    "primaryTextColor": "#e8f0ff",
-    "primaryBorderColor": "#58a6ff",
-    "lineColor": "#58a6ff",
-    "secondaryColor": "#0d1b2a",
-    "tertiaryColor": "#161f2e",
-    "tertiaryTextColor": "#e8f0ff",
-    "background": "#0d1117",
-    "mainBkg": "#0d1117",
-    "clusterBkg": "#161f2e",
-    "clusterBorder": "#30363d",
-    "fontSize": "12px"
-  }
-}}%%
+%%{init: {"theme": "dark"}}%%
+graph LR
+    %% Data Source
+    subgraph DS["🌐 DATA SOURCE"]
+        TLC[TLC HTTPS API]
+        DL[Download Script]
+    end
 
-architecture-beta
-    group datasource(cloud)[DATA SOURCE]
-        service tlc_api(internet)[TLC HTTPS API]
-        service download_script(disk)[Download Data]
-    
-    group producer_layer(server)[PRODUCER STAGE]
-        service parquet_reader(disk)[Parquet Reader]
-        service data_validator(database)[Validator]
-        service json_serializer(disk)[Serializer]
-        service kafka_producer(server)[Producer Client]
-    
-    group kafka_core(cloud)[KAFKA CLUSTER]
-        service zookeeper(database)[ZooKeeper 2181]
-        service kafka_broker(server)[Broker 9092]
-    
-    group topic_layer(disk)[TOPICS]
-        service partition_0(disk)[P0]
-        service partition_1(disk)[P1]
-        service partition_2(disk)[P2]
-        service partition_3(disk)[P3]
-    
-    group consumer_layer(server)[CONSUMER STAGE]
-        service kafka_consumer(server)[Consumer]
-        service msg_processor(database)[Processor]
-    
-    group analytics_a(database)[ANALYTICS GROUP A]
-        service metric_a1(disk)[Revenue Min]
-        service metric_a2(disk)[Top Zones]
-        service metric_a3(disk)[Demand Min]
-        service metric_a4(disk)[Avg Fare]
-    
-    group analytics_b(database)[ANALYTICS GROUP B]
-        service metric_a5(disk)[Top Routes]
-        service metric_a6(disk)[Duration]
-        service metric_a7(disk)[Airport Pct]
-        service metric_a8(disk)[Congestion]
-    
-    group output_ui(cloud)[DASHBOARDS]
-        service rich_ui(server)[Terminal UI]
-        service flask_server(server)[Web API 5050]
-        service web_dashboard(internet)[Web Page]
-    
-    group monitoring(database)[LOGS]
-        service log_producer(disk)[Producer Log]
-        service log_consumer(disk)[Consumer Log]
-        service log_analytics(disk)[Analytics Log]
-    
-    tlc_api:R --> L:download_script
-    download_script:R --> L:parquet_reader
-    
-    parquet_reader:R --> L:data_validator
-    data_validator:R --> L:json_serializer
-    json_serializer:R --> L:kafka_producer
-    
-    kafka_producer:B --> T:kafka_broker
-    kafka_broker:R --> L:zookeeper
-    kafka_broker:B --> T:partition_0
-    kafka_broker:B --> T:partition_1
-    kafka_broker:B --> T:partition_2
-    kafka_broker:B --> T:partition_3
-    
-    partition_0:B --> T:kafka_consumer
-    partition_1:B --> T:kafka_consumer
-    partition_2:B --> T:kafka_consumer
-    partition_3:B --> T:kafka_consumer
-    
-    kafka_consumer:R --> L:msg_processor
-    
-    msg_processor:B --> T:metric_a1
-    msg_processor:B --> T:metric_a2
-    msg_processor:B --> T:metric_a3
-    msg_processor:B --> T:metric_a4
-    msg_processor:B --> T:metric_a5
-    msg_processor:B --> T:metric_a6
-    msg_processor:B --> T:metric_a7
-    msg_processor:B --> T:metric_a8
-    
-    metric_a1:B --> T:rich_ui
-    metric_a4:B --> T:flask_server
-    metric_a5:B --> T:flask_server
-    metric_a8:B --> T:flask_server
-    
-    flask_server:R --> L:web_dashboard
-    
-    kafka_producer:R --> L:log_producer
-    msg_processor:R --> L:log_consumer
-    metric_a1:R --> L:log_analytics
+    %% Producer
+    subgraph PROD["🖥️ PRODUCER STAGE"]
+        PR[Parquet Reader]
+        DV[Validator]
+        JS[Serializer]
+        KP[Kafka Producer]
+    end
+
+    %% Kafka
+    subgraph KAFKA["☁️ KAFKA CLUSTER"]
+        ZK[ZooKeeper :2181]
+        KB[Broker :9092]
+    end
+
+    %% Topics
+    subgraph TOPICS["💾 TOPICS"]
+        P0[Partition 0]
+        P1[Partition 1]
+        P2[Partition 2]
+        P3[Partition 3]
+    end
+
+    %% Consumer
+    subgraph CONS["🖥️ CONSUMER STAGE"]
+        KC[Kafka Consumer]
+        MP[Processor]
+    end
+
+    %% Analytics
+    subgraph ANA["📊 ANALYTICS"]
+        M1[Revenue/Min]
+        M2[Top Zones]
+        M3[Demand/Min]
+        M4[Avg Fare]
+        M5[Top Routes]
+        M6[Duration]
+        M7[Airport %]
+        M8[Congestion]
+    end
+
+    %% Output
+    subgraph OUT["🖥️ DASHBOARDS"]
+        RU[Terminal UI]
+        FS[Flask API :5050]
+        WD[Web Dashboard]
+    end
+
+    %% Logs
+    subgraph LOG["📝 LOGS"]
+        LP[Producer Log]
+        LC[Consumer Log]
+        LA[Analytics Log]
+    end
+
+    TLC --> DL --> PR --> DV --> JS --> KP
+    KP --> KB
+    KB --> ZK
+    KB --> P0 & P1 & P2 & P3
+    P0 & P1 & P2 & P3 --> KC
+    KC --> MP
+    MP --> M1 & M2 & M3 & M4 & M5 & M6 & M7 & M8
+    M1 & M2 & M3 --> RU
+    M4 & M5 & M8 --> FS
+    FS --> WD
+    KP -.-> LP
+    MP -.-> LC
+    M1 -.-> LA
 ```
 
 ### Architecture Components
@@ -746,150 +715,6 @@ START_YEAR = 2020
 END_YEAR = 2026
 TEST_MODE = False              # False = download all, True = 4 random samples
 NUM_TEST_SAMPLES = 4
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Issue: "Connection refused: localhost:9092"
-
-**Cause**: Kafka broker not running or not ready
-
-**Solution**:
-```bash
-# Check if services are running
-docker-compose ps
-
-# Check Kafka readiness
-docker-compose logs kafka | tail -20
-
-# Restart services
-docker-compose restart kafka
-
-# Wait 30 seconds and try again
-sleep 30
-python consumer.py
-```
-
-### Issue: "No module named 'kafka'" or "No module named 'flask'"
-
-**Cause**: Python dependencies not installed
-
-**Solution**:
-```bash
-# Reinstall dependencies
-pip install --upgrade -r requirements.txt
-
-# Or install individually
-pip install kafka-python==2.0.2 flask==3.0.3 rich==13.7.1
-
-# Verify
-python -c "import kafka; print(kafka.__version__)"
-```
-
-### Issue: "Topic taxi_trips does not exist"
-
-**Cause**: Topic not created, or auto-create is disabled
-
-**Solution**:
-```bash
-# Check if topic exists
-docker exec kafka kafka-topics --list --bootstrap-server localhost:9092
-
-# Create it manually
-docker exec kafka kafka-topics \
-  --create --topic taxi_trips \
-  --bootstrap-server localhost:9092 \
-  --partitions 4 --replication-factor 1
-```
-
-### Issue: Consumer receives no messages / Producer completes instantly
-
-**Cause**: Producer processed all files and exited, or dataset folder is empty
-
-**Solution**:
-```bash
-# Check if files were downloaded
-ls -la dataset/2020/
-
-# If empty, download data first
-python data/download_taxi_data.py
-
-# Verify file integrity
-python -c "import pandas as pd; df = pd.read_parquet('dataset/2020/yellow_tripdata_2020-01.parquet'); print(f'Rows: {len(df)}')"
-```
-
-### Issue: High memory usage / Slow performance
-
-**Cause**: Large dataset in memory, slow network
-
-**Solution**:
-```bash
-# Reduce chunk size in producer.py
-CHUNK_SIZE = 500  # Instead of 1000
-
-# Or process fewer files
-# Edit producer.py to limit files processed
-
-# Monitor RAM
-docker stats     # Check Docker container memory
-free -h          # Check system memory (Linux)
-```
-
-### Issue: Web dashboard shows "API Unreachable" or 404 errors
-
-**Cause**: Flask server not running or port conflict
-
-**Solution**:
-```bash
-# Check if Flask is running
-netstat -tulpn | grep 5050  # Linux
-netstat -ano | findstr 5050  # Windows
-
-# Change port in consumer.py if occupied
-FLASK_PORT = 5051  # or any free port
-
-# Access dashboard  
-# Browser: http://localhost:5050
-# Or from another machine: http://<your-ip>:5050
-```
-
-### Issue: "Address already in use" error for port 9092, 2181, or 5050
-
-**Cause**: Port already in use by another service
-
-**Solution**:
-```bash
-# List processes on port (Linux/macOS)
-lsof -i :9092
-lsof -i :2181
-
-# Kill the process
-kill -9 <PID>
-
-# Or Docker: kill container
-docker-compose down
-docker rm kafka zookeeper
-docker-compose up -d
-
-# Change ports in files if persistent conflicts exist
-```
-
-### Issue: "SASL authentication failed" or "Group coordinator not available"
-
-**Cause**: Kafka not fully initialized
-
-**Solution**:
-```bash
-# Wait longer for startup
-docker-compose logs kafka | grep "Started"
-
-# Monitor logs during consumer startup
-docker-compose logs -f kafka
-
-# Restart if needed
-docker-compose restart
 ```
 
 ---
